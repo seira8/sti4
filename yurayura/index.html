@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ゆらゆらメーカー</title>
+<meta name="claude:search" content="ゆらゆらメーカーは、線画にラインボイル（手描きアニメ風に線がゆらゆら揺れる効果）をかけるお絵かきツール。入り抜きペンや手ぶれ補正でキャンバスに直接描くか画像を読み込み、揺れの強さ・細かさ・コマ数・速さをスライダーで調整してプレビューできる。GIFアニメ、WebM動画、コマを並べたPNGシートとして書き出せる。暗いスタジオ風の画面に白い紙のキャンバス。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Noto+Sans+JP:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1f1d33;--panel:#2a2844;--line:#3d3a5e;--ink:#f4f2ff;--mute:#b9b5d6;--acc:#ff5a4e;--paper:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:18px 16px 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font:800 36px/1.05 "M PLUS Rounded 1c",sans-serif;margin:0}
+header p{margin:0;color:var(--mute);font-size:15px}
+main{max-width:1240px;margin:0 auto;padding:8px 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#14132a;border-radius:14px;padding:12px;display:grid;gap:10px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wrap{position:relative;display:grid;place-items:center;height:calc(100dvh - 170px);min-height:320px}
+canvas#view{border-radius:6px;touch-action:none;cursor:crosshair;display:block;background:var(--paper)}
+canvas#view.clear{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px}
+.note{font-size:13px;color:var(--mute);margin:0}
+aside{background:var(--panel);border-radius:14px;padding:16px;display:grid;gap:14px}
+aside h2{font:800 18px/1.2 "M PLUS Rounded 1c",sans-serif;margin:4px 0 0}
+label.r{display:grid;gap:2px;font-size:14px}
+label.r span{display:flex;justify-content:space-between;color:var(--mute)}
+label.r b{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+button,.btn,select{font:600 15px "Noto Sans JP",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#34315a;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover,.btn:hover{background:#403c6c}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.busy{background:linear-gradient(90deg,var(--acc) var(--p),#34315a var(--p));border-color:var(--acc);color:#fff;opacity:1;cursor:progress}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;justify-content:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:none;padding:2px;cursor:pointer}
+.btn input{display:none}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.presets button{padding:0 6px;justify-content:center;font-size:14px}
+#status{font-size:13px;color:var(--mute);min-height:1.5em;margin:0}
+dialog{background:var(--panel);color:var(--ink);border:0;border-radius:14px;max-width:min(92vw,720px);padding:16px}
+dialog::backdrop{background:#0009}
+dialog video,dialog img{max-width:100%;border-radius:6px;background:#fff;display:block;margin:8px 0}
+.drop{outline:4px dashed var(--acc);outline-offset:-8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>ゆらゆらメーカー</h1><p>描いた線が、手描きアニメみたいにゆらゆら震えます。</p></header>
+<main>
+<section class="stage">
+  <div class="tools">
+    <select id="brush" aria-label="ペンの種類">
+      <option value="taper">入り抜きペン</option>
+      <option value="round">丸ペン（均一）</option>
+    </select>
+    <button id="pen" class="on">ペン</button>
+    <button id="eraser">消しゴム</button>
+    <input type="color" id="color" value="#1b1a2e" aria-label="線の色">
+    <label class="r" style="width:150px"><span>太さ <b id="sizeV">6</b></span><input type="range" id="size" min="1" max="40" value="6"></label>
+    <label class="r" style="width:130px"><span>手ぶれ補正 <b id="stabV">4</b></span><input type="range" id="stab" min="0" max="10" value="4"></label>
+    <label class="r" style="width:130px"><span>入り抜き <b id="taperV">8</b></span><input type="range" id="taper" min="2" max="30" value="8"></label>
+    <button id="undo" title="Ctrl+Z">元に戻す</button>
+    <button id="clear">クリア</button>
+    <label class="btn">画像を読み込む<input type="file" id="file" accept="image/*"></label>
+  </div>
+  <div class="wrap" id="wrap"><canvas id="view" width="1280" height="720"></canvas></div>
+  <p class="note" id="sampleNote">最初の絵はサンプルです。クリアして自由に描くか、線画の画像をドロップしてください。</p>
+</section>
+<aside>
+  <h2>揺れの調整</h2>
+  <div class="presets" id="presets"></div>
+  <label class="r"><span>揺れの強さ <b id="ampV"></b></span><input type="range" id="amp" min="0" max="12" step="0.25" value="2.5"></label>
+  <label class="r"><span>揺れの細かさ（波の大きさ） <b id="scaleV"></b></span><input type="range" id="scale" min="4" max="120" value="28"></label>
+  <label class="r"><span>ざらつき（細かい揺れ） <b id="grainV"></b></span><input type="range" id="grain" min="0" max="1" step="0.05" value="0.3"></label>
+  <label class="r"><span>コマ数 <b id="framesV"></b></span><input type="range" id="frames" min="2" max="8" value="3"></label>
+  <label class="r"><span>速さ <b id="fpsV"></b></span><input type="range" id="fps" min="2" max="24" value="8"></label>
+  <div class="row"><button id="play" class="on">一時停止</button><button id="reseed">揺れを作り直す</button></div>
+  <h2>キャンバス</h2>
+  <div class="row">
+    <select id="sizeSel" aria-label="キャンバスサイズ">
+      <option value="1280x720">横 1280×720</option>
+      <option value="1024x1024">正方形 1024×1024</option>
+      <option value="720x1280">縦 720×1280</option>
+    </select>
+    <select id="bg" aria-label="背景">
+      <option value="white">背景 白</option>
+      <option value="clear">背景 透明</option>
+    </select>
+  </div>
+  <label class="chk"><input type="checkbox" id="knock">画像の白い部分を透明にする</label>
+  <label class="chk"><input type="checkbox" id="trim" checked>画像の余白をカットして大きく</label>
+  <h2>書き出し</h2>
+  <label class="r"><span>動画の長さ <b id="durV"></b></span><input type="range" id="dur" min="1" max="10" value="3"></label>
+  <button class="main" id="exGif">GIFアニメで保存</button>
+  <button id="exVideo">WebM動画で保存</button>
+  <button id="exSheet">コマを並べたPNGで保存</button>
+  <button id="exFrame">今のコマをPNGで保存</button>
+  <p id="status" role="status"></p>
+  <div class="row" id="after" hidden><button id="retry">もう一度保存</button><button id="peek">プレビューを見る</button></div>
+</aside>
+</main>
+<dialog id="dlg"><p id="dlgMsg"></p><p class="note" id="dlgSize"></p><div id="dlgBody"></div><div class="row"><button id="dlgSave" class="on">ファイルに保存</button><button id="dlgClose">閉じる</button></div></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const view=$('view'),vctx=view.getContext('2d'),wrap=$('wrap');
+let W=1280,H=720;
+let src=document.createElement('canvas'),sctx;
+const stk=document.createElement('canvas'),sk=stk.getContext('2d');
+let frames=[],cur=0,playing=true,drawing=false,tool='pen',seed=1,undoStack=[],last=0,dirty=true,dl=null;
+const P={amp:2.5,scale:28,grain:0.3,frames:3,fps:8,dur:3};
+const presets=[
+  ['ふんわり',{amp:1.5,scale:40,grain:0.1,frames:3,fps:8}],
+  ['標準',{amp:2.5,scale:28,grain:0.3,frames:3,fps:8}],
+  ['ガタガタ',{amp:4,scale:10,grain:0.6,frames:4,fps:12}],
+  ['ゆらゆら',{amp:6,scale:90,grain:0,frames:4,fps:6}],
+  ['ノイズ強',{amp:3,scale:5,grain:1,frames:4,fps:12}],
+  ['ゆっくり',{amp:2,scale:30,grain:0.2,frames:2,fps:4}]
+];
+
+function setup(w,h,keep){
+  const old=keep?src:null;
+  W=w;H=h;view.width=W;view.height=H;stk.width=W;stk.height=H;fit();
+  src=document.createElement('canvas');src.width=W;src.height=H;
+  sctx=src.getContext('2d',{willReadFrequently:true});
+  sctx.lineCap='round';sctx.lineJoin='round';
+  if(old){const s=Math.min(W/old.width,H/old.height);sctx.drawImage(old,(W-old.width*s)/2,(H-old.height*s)/2,old.width*s,old.height*s)}
+  undoStack=[];dirty=true;
+}
+
+function fit(){const r=wrap.getBoundingClientRect();const k=Math.min(r.width/W,r.height/H);
+  view.style.width=Math.floor(W*k)+'px';view.style.height=Math.floor(H*k)+'px'}
+// seeded random
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// displacement field for one layer of value noise
+function field(cell,r){
+  const gw=Math.ceil(W/cell)+2,gh=Math.ceil(H/cell)+2;
+  const g=new Float32Array(gw*gh*2);for(let i=0;i<g.length;i++)g[i]=r()*2-1;
+  return{cell,gw,g};
+}
+function build(){
+  const sd=sctx.getImageData(0,0,W,H).data;
+  frames=[];
+  for(let f=0;f<P.frames;f++){
+    const r=rng(seed*997+f*7919);
+    const layers=[{...field(P.scale,r),a:P.amp}];
+    if(P.grain>0)layers.push({...field(Math.max(2,P.scale/4),r),a:P.amp*P.grain*0.6});
+    // per-layer x tables
+    for(const L of layers){
+      L.ix=new Int32Array(W);L.tx=new Float32Array(W);
+      for(let x=0;x<W;x++){const u=x/L.cell;const i=Math.floor(u);let t=u-i;L.ix[x]=i;L.tx[x]=t*t*(3-2*t)}
+    }
+    const out=new ImageData(W,H),o=out.data;
+    for(let y=0;y<H;y++){
+      for(const L of layers){const v=y/L.cell;const j=Math.floor(v);let t=v-j;L.jy=j;L.ty=t*t*(3-2*t)}
+      for(let x=0;x<W;x++){
+        let dx=0,dy=0;
+        for(const L of layers){
+          const i=L.ix[x],tx=L.tx[x],gw=L.gw,g=L.g;
+          const a=((L.jy*gw)+i)*2,b=a+2,c=a+gw*2,d=c+2;
+          const ty=L.ty;
+          const x0=g[a]+(g[b]-g[a])*tx,x1=g[c]+(g[d]-g[c])*tx;
+          const y0=g[a+1]+(g[b+1]-g[a+1])*tx,y1=g[c+1]+(g[d+1]-g[c+1])*tx;
+          dx+=(x0+(x1-x0)*ty)*L.a;dy+=(y0+(y1-y0)*ty)*L.a;
+        }
+        let sx=x+dx,sy=y+dy;
+        if(sx<0)sx=0;else if(sx>W-1.001)sx=W-1.001;
+        if(sy<0)sy=0;else if(sy>H-1.001)sy=H-1.001;
+        const x0=sx|0,y0=sy|0,fx=sx-x0,fy=sy-y0;
+        const p00=(y0*W+x0)*4,p10=p00+4,p01=p00+W*4,p11=p01+4;
+        const w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
+        const k=(y*W+x)*4;
+        for(let c=0;c<4;c++)o[k+c]=sd[p00+c]*w00+sd[p10+c]*w10+sd[p01+c]*w01+sd[p11+c]*w11;
+      }
+    }
+    const cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.getContext('2d').putImageData(out,0,0);
+    frames.push(cv);
+  }
+  cur=0;dirty=false;
+}
+
+function show(){
+  vctx.clearRect(0,0,W,H);
+  if(drawing){vctx.drawImage(src,0,0);if(tool==='eraser')vctx.globalCompositeOperation='destination-out';
+    vctx.drawImage(stk,0,0);vctx.globalCompositeOperation='source-over';return}
+  if(!frames.length){vctx.drawImage(src,0,0);return}
+  vctx.drawImage(frames[cur%frames.length],0,0);
+}
+function loop(t){
+  if(dirty&&!drawing){build();show()}
+  if(playing&&!drawing&&t-last>=1000/P.fps){last=t;cur=(cur+1)%frames.length;show()}
+  requestAnimationFrame(loop);
+}
+
+// drawing: strokes are rendered to a stroke layer, then committed to src on release
+let pts=[],sm=null,rawLast=null,raf=0;
+function pos(e){const r=view.getBoundingClientRect(),s=r.width/W;
+  return{x:(e.clientX-r.left)/s,y:(e.clientY-r.top)/s,cx:e.clientX,cy:e.clientY,t:e.timeStamp,
+    p:e.pointerType==='pen'&&e.pressure>0?e.pressure:0.5,pen:e.pointerType==='pen'}}
+function pushUndo(){undoStack.push(sctx.getImageData(0,0,W,H));if(undoStack.length>25)undoStack.shift()}
+function addPt(p){
+  const k=1-(+$('stab').value)/11.5;            // stabilizer: 0 = raw, 10 = heavy smoothing
+  if(!sm)sm={...p};else{sm.x+=(p.x-sm.x)*k;sm.y+=(p.y-sm.y)*k;sm.p+=(p.p-sm.p)*k}
+  const l=pts[pts.length-1];
+  if(l&&Math.hypot(sm.x-l.x,sm.y-l.y)<0.6)return;
+  const d=l?Math.hypot(sm.x-l.x,sm.y-l.y):0;
+  const v=l?Math.hypot(p.cx-l.cx,p.cy-l.cy)/Math.max(4,p.t-l.t):0; // css px per ms
+  pts.push({x:sm.x,y:sm.y,p:sm.p,cx:p.cx,cy:p.cy,t:p.t,len:(l?l.len:0)+d,v:l?l.v*0.75+v*0.25:0});
+}
+const ease=t=>Math.sin(Math.min(1,Math.max(0,t))*Math.PI/2);
+function widthAt(q,total,base,taper,pen){
+  let w=base*(pen?q.p*2:1);
+  if(taper){
+    const L=base*(+$('taper').value);
+    w*=0.08+0.92*ease(q.len/L)*ease((total-q.len)/(L*1.3));
+    w*=Math.min(1.1,Math.max(0.5,1.15-q.v*0.3)); // faster = thinner
+  }
+  return Math.max(0.5,w);
+}
+function renderStroke(){
+  sk.clearRect(0,0,W,H);if(!pts.length)return;
+  const er=tool==='eraser',base=+$('size').value*(er?2.5:1),taper=!er&&$('brush').value==='taper';
+  const pen=pts[0].pen,total=pts[pts.length-1].len,col=er?'#000':$('color').value;
+  sk.strokeStyle=sk.fillStyle=col;sk.lineCap='round';sk.lineJoin='round';
+  if(pts.length<3){const q=pts[0];sk.beginPath();sk.arc(q.x,q.y,widthAt(q,taper?1e9:total,base,false,pen)*(taper?0.35:0.5),0,7);sk.fill();if(pts.length<2)return}
+  let px=pts[0].x,py=pts[0].y;
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],last=i===pts.length-1;
+    const mx=last?b.x:(a.x+b.x)/2,my=last?b.y:(a.y+b.y)/2;
+    sk.lineWidth=(widthAt(a,total,base,taper,pen)+widthAt(b,total,base,taper,pen))/2;
+    sk.beginPath();sk.moveTo(px,py);sk.quadraticCurveTo(a.x,a.y,mx,my);sk.stroke();
+    px=mx;py=my;
+  }
+}
+function queue(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;renderStroke();show()})}
+view.addEventListener('pointerdown',e=>{
+  if(e.button>0)return;
+  view.setPointerCapture(e.pointerId);pushUndo();drawing=true;
+  pts=[];sm=null;rawLast=pos(e);rawLast.p=e.pointerType==='pen'&&e.pressure>0?e.pressure:0.5;addPt(rawLast);queue();
+});
+view.addEventListener('pointermove',e=>{
+  if(!drawing)return;
+  for(const ev of (e.getCoalescedEvents?e.getCoalescedEvents():[e])){rawLast=pos(ev);addPt(rawLast)}
+  queue();
+});
+const end=()=>{if(!drawing)return;
+  // pull the smoothed line on to where the pen actually lifted
+  if(rawLast)for(let i=1;i<=12;i++)addPt({...rawLast,t:rawLast.t+i*8});
+  cancelAnimationFrame(raf);raf=0;renderStroke();
+  sctx.globalCompositeOperation=tool==='eraser'?'destination-out':'source-over';
+  sctx.drawImage(stk,0,0);sctx.globalCompositeOperation='source-over';
+  sk.clearRect(0,0,W,H);pts=[];drawing=false;dirty=true;$('sampleNote').hidden=true;show()};
+view.addEventListener('pointerup',end);view.addEventListener('pointercancel',end);
+
+function setTool(t){tool=t;$('pen').classList.toggle('on',t==='pen');$('eraser').classList.toggle('on',t==='eraser')}
+$('pen').onclick=()=>setTool('pen');$('eraser').onclick=()=>setTool('eraser');
+$('undo').onclick=()=>{const d=undoStack.pop();if(d){sctx.putImageData(d,0,0);dirty=true}};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click()}});
+$('clear').onclick=()=>{pushUndo();sctx.clearRect(0,0,W,H);dirty=true;$('sampleNote').hidden=true};
+for(const k of ['size','stab','taper']){const el=$(k);
+  try{const v=localStorage.getItem('lb-'+k);if(v!=null)el.value=v}catch(_){}
+  $(k+'V').textContent=el.value;
+  el.oninput=()=>{$(k+'V').textContent=el.value;try{localStorage.setItem('lb-'+k,el.value)}catch(_){}}}
+try{const v=localStorage.getItem('lb-brush');if(v)$('brush').value=v}catch(_){}
+$('brush').onchange=()=>{setTool('pen');$('taper').closest('label').style.opacity=$('brush').value==='taper'?1:0.45;try{localStorage.setItem('lb-brush',$('brush').value)}catch(_){}};
+
+// params
+const fmt={amp:v=>v+'px',scale:v=>v+'px',grain:v=>Math.round(v*100)+'%',frames:v=>v+'コマ',fps:v=>v+'fps',dur:v=>v+'秒'};
+let bt;
+for(const k of Object.keys(fmt)){
+  const el=$(k);
+  try{const s=JSON.parse(localStorage.getItem('lb-params')||'{}');if(s[k]!=null)el.value=s[k]}catch(_){}
+  P[k]=+el.value;$(k+'V').textContent=fmt[k](el.value);
+  el.oninput=()=>{P[k]=+el.value;$(k+'V').textContent=fmt[k](el.value);
+    try{localStorage.setItem('lb-params',JSON.stringify(P))}catch(_){}
+    if(k!=='fps'&&k!=='dur'){clearTimeout(bt);bt=setTimeout(()=>dirty=true,60)}};
+}
+$('presets').innerHTML=presets.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  const v=presets[b.dataset.i][1];for(const k in v){$(k).value=v[k];$(k).oninput()}};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'一時停止':'再生';$('play').classList.toggle('on',playing)};
+$('reseed').onclick=()=>{seed=Math.floor(Math.random()*1e6);dirty=true};
+$('bg').onchange=()=>view.classList.toggle('clear',$('bg').value==='clear');
+$('sizeSel').onchange=()=>{const [w,h]=$('sizeSel').value.split('x').map(Number);setup(w,h,true)};
+
+// image load
+function loadFile(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  const img=new Image();img.onload=()=>{
+    const MAX=2048,k=Math.min(1,MAX/Math.max(img.width,img.height));
+    let w=Math.max(1,Math.round(img.width*k)),h=Math.max(1,Math.round(img.height*k));
+    const t=document.createElement('canvas');t.width=w;t.height=h;const tc=t.getContext('2d',{willReadFrequently:true});
+    tc.drawImage(img,0,0,w,h);
+    const d=tc.getImageData(0,0,w,h),a=d.data;
+    if($('knock').checked)for(let i=0;i<a.length;i+=4){const l=0.3*a[i]+0.59*a[i+1]+0.11*a[i+2];a[i+3]=Math.min(a[i+3],Math.max(0,Math.min(255,(255-l)*1.6)))}
+    tc.putImageData(d,0,0);
+    let x0=0,y0=0,x1=w,y1=h;
+    if($('trim').checked){ // bounding box of the drawing (not transparent, not near-white)
+      let minx=w,miny=h,maxx=-1,maxy=-1;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;
+        if(a[i+3]>20&&(0.3*a[i]+0.59*a[i+1]+0.11*a[i+2]<240||$('knock').checked)){if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y}}
+      if(maxx>=0){const pad=Math.round(Math.max(maxx-minx,maxy-miny)*0.04)+Math.ceil(P.amp*2);
+        x0=Math.max(0,minx-pad);y0=Math.max(0,miny-pad);x1=Math.min(w,maxx+pad+1);y1=Math.min(h,maxy+pad+1)}
+    }
+    const cw=x1-x0,ch=y1-y0;
+    setup(cw,ch,false);sctx.drawImage(t,x0,y0,cw,ch,0,0,cw,ch);
+    const sel=$('sizeSel');let o=sel.querySelector('option[data-img]');
+    if(!o){o=document.createElement('option');o.dataset.img='1';sel.prepend(o)}
+    o.value=cw+'x'+ch;o.textContent=`画像に合わせる ${cw}×${ch}`;sel.value=o.value;
+    status(`キャンバスを画像に合わせて ${cw}×${ch}（${cw>=ch?'横':'縦'}）にしました`);
+    URL.revokeObjectURL(img.src);dirty=true;$('sampleNote').hidden=true;
+  };img.src=URL.createObjectURL(f);
+}
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+wrap.addEventListener('dragover',e=>{e.preventDefault();wrap.classList.add('drop')});
+wrap.addEventListener('dragleave',()=>wrap.classList.remove('drop'));
+wrap.addEventListener('drop',e=>{e.preventDefault();wrap.classList.remove('drop');loadFile(e.dataTransfer.files[0])});
+
+// export
+const status=m=>$('status').textContent=m;
+function compose(fr){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  if($('bg').value==='white'){x.fillStyle='#fff';x.fillRect(0,0,W,H)}x.drawImage(fr,0,0);return c}
+let pending=null,purl=null;
+const errMsg={declined:'保存をキャンセルしました',rate_limited:'少し待ってからもう一度押してください',too_large:'ファイルが大きすぎます。コマ数を減らすかサイズを小さくしてください',host_unavailable:'このアプリでは保存できません。ブラウザかパソコンで開いてください'};
+// show the result first; saving happens from a click inside the dialog
+function save(name,blob){
+  pending={name,blob};
+  if(purl)URL.revokeObjectURL(purl);purl=URL.createObjectURL(blob);
+  $('dlgBody').innerHTML=blob.type.startsWith('video')?`<video src="${purl}" controls loop autoplay muted playsinline></video>`:`<img src="${purl}" alt="書き出し結果">`;
+  $('dlgSave').hidden=!dl;
+  $('dlgMsg').textContent=(dl?'できあがり。「ファイルに保存」を押してください。うまくいかないときは、':'この表示ではファイルを直接保存できません。')+'プレビューを右クリック（スマホは長押し）しても保存できます。';
+  $('dlgSize').textContent=`${name}・${(blob.size/1024/1024).toFixed(2)}MB`;
+  $('dlg').showModal();status('');
+}
+$('dlgSave').onclick=async()=>{
+  if(!pending||!dl)return;const {name,blob}=pending;
+  $('dlgSave').disabled=true;
+  try{const buf=await blob.arrayBuffer();
+    await dl.save({filename:name,data:buf});
+    $('dlgMsg').textContent='保存しました：'+name;}
+  catch(e){const c=e&&e.code;
+    $('dlgMsg').textContent=(errMsg[c]||'保存できませんでした（'+(c||e&&e.message||'不明なエラー')+'）。')+' プレビューを右クリック／長押しして保存することもできます。';}
+  $('dlgSave').disabled=false;
+};
+$('dlgClose').onclick=()=>$('dlg').close();
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+$('exFrame').onclick=async()=>{if(dirty)build();deliver($('exFrame'),'yurayura-frame.png',await toBlob(compose(frames[cur%frames.length])))};
+$('exSheet').onclick=async()=>{if(dirty)build();
+  const c=document.createElement('canvas');c.width=W*frames.length;c.height=H;const x=c.getContext('2d');
+  frames.forEach((f,i)=>x.drawImage(compose(f),i*W,0));
+  deliver($('exSheet'),`yurayura-sheet-${frames.length}f.png`,await toBlob(c))};
+
+// --- GIF encoder (global palette, LZW) ---
+async function encodeGif(cvs,delayCs,transparent,prog){
+  const tick=()=>new Promise(r=>setTimeout(r,0));prog(2);await tick();
+  const w=cvs[0].width,h=cvs[0].height;
+  const datas=cvs.map(c=>c.getContext('2d').getImageData(0,0,w,h).data);
+  // palette: most frequent 15-bit colors
+  const hist=new Uint32Array(32768);
+  for(const d of datas)for(let i=0;i<d.length;i+=16){if(transparent&&d[i+3]<128)continue;hist[(d[i]>>3)<<10|(d[i+1]>>3)<<5|d[i+2]>>3]++}
+  const ncol=transparent?255:256;
+  const keys=[];for(let k=0;k<32768;k++)if(hist[k])keys.push(k);
+  keys.sort((a,b)=>hist[b]-hist[a]);
+  const E=v=>Math.round(v*255/31);
+  const pal=keys.slice(0,ncol).map(k=>[E(k>>10),E((k>>5)&31),E(k&31)]);
+  if(!pal.length)pal.push([0,0,0]);
+  const tIdx=transparent?pal.length:-1;prog(10);await tick();
+  const cache=new Int16Array(32768).fill(-1);
+  const near=k=>{if(cache[k]>=0)return cache[k];const r=E(k>>10),g=E((k>>5)&31),b=E(k&31);
+    let bi=0,bd=1e9;for(let i=0;i<pal.length;i++){const p=pal[i],dd=(p[0]-r)**2*3+(p[1]-g)**2*4+(p[2]-b)**2*2;if(dd<bd){bd=dd;bi=i}}return cache[k]=bi};
+  const out=[];const B=v=>out.push(v&255),W16=v=>{B(v);B(v>>8)},S=t=>{for(const c of t)B(c.charCodeAt(0))};
+  S('GIF89a');W16(w);W16(h);B(0xF7);B(0);B(0);
+  for(let i=0;i<256;i++){const p=pal[i]||[0,0,0];B(p[0]);B(p[1]);B(p[2])}
+  B(0x21);B(0xFF);B(11);S('NETSCAPE2.0');B(3);B(1);W16(0);B(0);
+  for(let f=0;f<datas.length;f++){const d=datas[f];
+    B(0x21);B(0xF9);B(4);B(transparent?0x09:0x04);W16(delayCs);B(tIdx<0?0:tIdx);B(0);
+    B(0x2C);W16(0);W16(0);W16(w);W16(h);B(0);
+    const px=new Uint8Array(w*h);
+    for(let i=0,j=0;j<px.length;i+=4,j++)px[j]=(transparent&&d[i+3]<128)?tIdx:near((d[i]>>3)<<10|(d[i+1]>>3)<<5|d[i+2]>>3);
+    await lzw(px,8,out,q=>prog(10+88*(f+q)/datas.length),tick);
+  }
+  B(0x3B);return new Blob([new Uint8Array(out)],{type:'image/gif'});
+}
+async function lzw(px,minSize,out,prog,tick){
+  out.push(minSize);
+  const clear=1<<minSize,eoi=clear+1;let size=minSize+1,next=eoi+1;
+  let dict=new Map();let buf=0,bits=0;const block=[];
+  const emit=c=>{buf|=c<<bits;bits+=size;while(bits>=8){block.push(buf&255);buf>>=8;bits-=8;if(block.length===255){out.push(255,...block);block.length=0}}};
+  emit(clear);let cur=px[0];
+  for(let i=1;i<px.length;i++){if(!(i%250000)){prog(i/px.length);await tick()}const k=px[i],key=cur*4096+k;const v=dict.get(key);
+    if(v!==undefined){cur=v;continue}
+    emit(cur);
+    if(next<4096){dict.set(key,next++);if(next>(1<<size)&&size<12)size++}
+    else{emit(clear);dict=new Map();size=minSize+1;next=eoi+1}
+    cur=k}
+  emit(cur);emit(eoi);
+  if(bits>0)block.push(buf&255);
+  if(block.length)out.push(block.length,...block);
+  out.push(0);
+}
+function meter(btn,p,label){if(!btn.dataset.label)btn.dataset.label=btn.textContent;
+  btn.classList.add('busy');btn.disabled=true;btn.style.setProperty('--p',p.toFixed(1)+'%');btn.textContent=label}
+function unmeter(btn){btn.classList.remove('busy');btn.disabled=false;btn.style.removeProperty('--p');if(btn.dataset.label)btn.textContent=btn.dataset.label}
+// save right away; on failure offer retry + preview inline
+let lastOut=null;
+async function deliver(btn,name,blob){
+  lastOut={name,blob};$('after').hidden=true;
+  if(!dl&&window.top===window){ // standalone file in a normal browser: plain download
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);unmeter(btn);status(`保存しました：${name}（${(blob.size/1048576).toFixed(2)}MB）`);return}
+  if(!dl){unmeter(btn);save(name,blob);return}
+  meter(btn,100,'保存しています…');
+  try{await dl.save({filename:name,data:await blob.arrayBuffer()});status(`保存しました：${name}（${(blob.size/1048576).toFixed(2)}MB）`)}
+  catch(e){const c=e&&e.code;status(errMsg[c]||`保存できませんでした（${c||'不明なエラー'}）`);if(c!=='declined')$('after').hidden=false}
+  unmeter(btn);
+}
+$('retry').onclick=()=>lastOut&&deliver($('retry'),lastOut.name,lastOut.blob);
+$('peek').onclick=()=>lastOut&&save(lastOut.name,lastOut.blob);
+$('exGif').onclick=async()=>{
+  const btn=$('exGif');meter(btn,0,'準備中…');await new Promise(r=>setTimeout(r,20));
+  if(dirty)build();
+  try{const blob=await encodeGif(frames.map(compose),Math.max(2,Math.round(100/P.fps)),$('bg').value==='clear',
+      p=>meter(btn,p,`GIF書き出し中… ${Math.round(p)}%`));
+    await deliver(btn,`yurayura-${frames.length}f.gif`,blob)}
+  catch(e){status('GIFの作成に失敗しました：'+e.message);unmeter(btn)}
+};
+$('exVideo').onclick=()=>{
+  if(dirty)build();
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){status('このブラウザは動画書き出しに対応していません。PNGシートを使ってください。');return}
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const mt=types.find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=c.captureStream(30);const rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:6e6}:{});
+  const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  const total=Math.round(P.dur*P.fps);let i=0;
+  const draw=()=>{x.clearRect(0,0,W,H);x.drawImage(compose(frames[i%frames.length]),0,0)};
+  rec.onstop=()=>deliver($('exVideo'),'yurayura.webm',new Blob(chunks,{type:'video/webm'}));
+  meter($('exVideo'),0,'動画書き出し中… 0%');draw();rec.start();
+  const t0=performance.now();
+  const tick=()=>{const n=Math.floor((performance.now()-t0)/(1000/P.fps));
+    if(n>=total){rec.stop();return}
+    if(n!==i){i=n;draw()}meter($('exVideo'),Math.min(100,n/total*100),`動画書き出し中… ${Math.min(100,Math.round(n/total*100))}%`);requestAnimationFrame(tick)};
+  requestAnimationFrame(tick);
+};
+
+// sample drawing: a cat
+function sample(){
+  const s=sctx;s.strokeStyle='#1b1a2e';s.lineWidth=7;s.lineCap='round';s.lineJoin='round';
+  const cx=W/2,cy=H/2+30,k=Math.min(W,H)/720;
+  const L=(pts)=>{s.beginPath();s.moveTo(cx+pts[0]*k,cy+pts[1]*k);for(let i=2;i<pts.length;i+=4)s.quadraticCurveTo(cx+pts[i]*k,cy+pts[i+1]*k,cx+pts[i+2]*k,cy+pts[i+3]*k);s.stroke()};
+  L([-170,40,-180,-120,-120,-190]);L([-120,-190,-90,-230,-60,-150]);L([-60,-150,0,-170,60,-150]);
+  L([60,-150,90,-230,120,-190]);L([120,-190,180,-120,170,40]);L([170,40,150,170,0,170]);L([0,170,-150,170,-170,40]);
+  s.lineWidth=9;L([-80,-40,-70,-60,-60,-40]);L([60,-40,70,-60,80,-40]);
+  s.lineWidth=6;L([-12,10,0,22,12,10]);L([0,22,-10,50,-35,45]);L([0,22,10,50,35,45]);
+  s.lineWidth=4;L([-110,20,-170,5,-230,0]);L([-110,40,-170,40,-230,50]);L([110,20,170,5,230,0]);L([110,40,170,40,230,50]);
+  s.strokeStyle='#ff5a4e';s.lineWidth=5;L([-130,70,-115,60,-100,70]);L([100,70,115,60,130,70]);
+}
+
+const ro=new ResizeObserver(fit);ro.observe(wrap);
+setup(1280,720,false);sample();
+requestAnimationFrame(loop);
+(async()=>{try{if(window.claude&&claude.use)dl=await claude.use('downloads')}catch(_){}})();
+}
+</script>
+</body>
+</html>
