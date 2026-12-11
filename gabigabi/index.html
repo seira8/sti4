@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>がびがびがなんかいいかんじになるめーかー</title>
+<meta name="claude:search" content="がびがびがなんかいいかんじになるめーかー：画像のギザギザした線（ジャギー）をなめらかに整えるブラウザツール。画像を読み込み、拡大率・ぼかし・くっきり度・線の太さをスライダーで調整し、補正前後を比較して主線の色をスポイトで選んで太くしたり、ストラクチャで質感を調整したりして、PNGやWebPで保存できる。線画のアンチエイリアス、ジャギー除去、線画クリーンアップツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef0);--mute:light-dark(#5b6670,#9aa8b0);--red:#e3120b;--slate:light-dark(#2e6f8e,#7fb6cf);--panel:light-dark(#e3ecf0,#18262d);--line:light-dark(#c9d5db,#2a3b44)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1{font:600 clamp(24px,4.2vw,40px)/1.15 "Source Serif 4","Noto Sans JP",serif;margin:0}
+button,select,input{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1240px;margin:0 auto;padding:20px 16px 12px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:end;border-top:6px solid var(--red)}
+header p{margin:0;color:var(--mute);flex:1 1 300px}
+</style>
+<header>
+  <h1>がびがびがなんかいいかんじになるめーかー</h1>
+  <p>画像を読み込んで、つまみで調整して、PNGやWebPで保存。処理はすべてこのブラウザの中で行います。</p>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:0 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+.bar label{font-size:14px;color:var(--mute)}
+.view{position:relative;overflow:auto;height:min(68vh,640px);background:repeating-conic-gradient(light-dark(#d8e2e7,#1f2f37) 0 25%,transparent 0 50%) 0 0/20px 20px}
+.view.drag{outline:4px dashed var(--red);outline-offset:-8px}
+.pair{position:relative;margin:auto;display:block}
+.pair canvas{position:absolute;inset:0;width:100%;height:100%}
+#orig{image-rendering:pixelated}
+.divider{position:absolute;top:0;bottom:0;width:2px;background:var(--red);pointer-events:none}
+.tag{position:absolute;top:8px;font-size:13px;font-weight:600;background:var(--ink);color:var(--bg);padding:2px 8px;border-radius:3px;pointer-events:none}
+.cmp{display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.cmp input{flex:1}
+.status{font-size:13px;color:var(--mute);padding:0 10px 10px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
+</style>
+<main>
+<section class="stage" aria-label="プレビュー">
+  <div class="bar">
+    <button id="open" class="pri">画像を開く</button>
+    <input type="file" id="file" accept="image/*" hidden>
+    <label for="zoom">表示</label>
+    <select id="zoom"><option value="fit">全体</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select>
+    <span style="flex:1"></span>
+    <span id="size" style="font-size:13px;color:var(--mute)"></span>
+  </div>
+  <div class="view" id="view">
+    <div class="pair" id="pair">
+      <canvas id="res"></canvas>
+      <canvas id="orig"></canvas>
+      <div class="divider" id="div"></div>
+      <span class="tag" style="left:8px">補正前</span>
+      <span class="tag" style="right:8px">補正後</span>
+    </div>
+  </div>
+  <div class="cmp"><span>補正前</span><input type="range" id="split" min="0" max="100" value="50" aria-label="比較位置"><span>補正後</span></div>
+  <div class="status" id="status">サンプル画像を表示中。画像をここにドロップするか「画像を開く」で読み込めます。</div>
+</section>
+
+<style>
+aside{display:flex;flex-direction:column;gap:14px}
+.box{border-top:2px solid var(--ink);padding-top:10px}
+.box h2{font-size:15px;margin:0 0 8px;font-weight:600}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+button{min-height:44px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{min-height:40px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:8px;align-items:center;min-height:44px}
+.row label{font-size:14px}
+.row output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute)}
+input[type=range]{accent-color:var(--red);width:100%;height:32px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.save{display:flex;flex-direction:column;gap:8px}
+.pick{display:flex;gap:10px;align-items:center;margin-bottom:4px}
+.sw{width:44px;height:44px;border-radius:4px;border:1px solid var(--line);flex:none;background:#000}
+.view.picking{cursor:crosshair}
+#fallback img{max-width:100%;border:1px solid var(--line)}
+</style>
+<aside>
+  <div class="box">
+    <h2>おすすめ設定</h2>
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="box">
+    <h2>調整</h2>
+    <div id="sliders"></div>
+    <p class="hint">すべて0（拡大率は1×）なら元の画像のままです。ぼかしで段差をならし、くっきり度で輪郭を締め直します。ストラクチャは細部の質感を強め、マイナスにするとやわらげます。</p>
+  </div>
+  <div class="box">
+    <h2>主線を太く</h2>
+    <div class="pick">
+      <button id="eye">スポイトで線の色を選ぶ</button>
+      <span class="sw" id="sw" title="選んだ線の色"></span>
+    </div>
+    <div id="tsliders"></div>
+    <p class="hint" id="eyehint">ボタンを押してからプレビューの線をクリックすると、その色の線だけを太くします。最初は黒が選ばれています。</p>
+  </div>
+  <div class="box">
+    <h2>色の扱い</h2>
+    <div class="seg" id="mode">
+      <button data-m="color" class="on">元の色を保つ</button>
+      <button data-m="mono">白黒の線画</button>
+      <button data-m="alpha">線だけ（透明背景）</button>
+    </div>
+    <div class="row" id="inkrow" hidden><label for="ink">線の色</label><input type="color" id="ink" value="#121212" style="height:40px;width:100%;border:0;background:none"><span></span></div>
+  </div>
+  <div class="box save">
+    <h2>保存</h2>
+    <div class="seg" id="outsz">
+      <button data-o="big" class="on">拡大したサイズ</button>
+      <button data-o="orig">元のサイズ</button>
+    </div>
+    <div class="seg" id="fmt">
+      <button data-f="png" class="on">PNG</button>
+      <button data-f="webp">WebP</button>
+    </div>
+    <div class="row" id="qrow" hidden><label for="q">WebP画質</label><input type="range" id="q" min="50" max="100" step="1" value="92"><output id="qo">92</output></div>
+    <button id="dl" class="pri">PNGで保存</button>
+    <button id="reset">設定をリセット</button>
+    <div id="fallback"></div>
+  </div>
+</aside>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={
+  scale:{l:'拡大率',min:1,max:4,step:1,v:1,u:'×',g:'sliders'},
+  blur:{l:'ぼかし',min:0,max:3,step:.1,v:0,u:'',g:'sliders'},
+  sharp:{l:'くっきり度',min:0,max:100,step:1,v:0,u:'',g:'sliders'},
+  struct:{l:'ストラクチャ',min:-100,max:100,step:1,v:0,u:'',g:'sliders'},
+  thick:{l:'太さ',min:0,max:8,step:.5,v:0,u:'px',g:'tsliders'},
+  tol:{l:'色の幅',min:5,max:100,step:1,v:35,u:'',g:'tsliders'}
+};
+const DEF=Object.fromEntries(Object.entries(S).map(([k,o])=>[k,o.v]));
+const P=[{n:'標準',v:{scale:2,blur:1.2,sharp:70}},{n:'強めに補正',v:{scale:3,blur:2,sharp:80}},{n:'やわらかく',v:{scale:2,blur:1.6,sharp:35}},{n:'控えめ',v:{scale:2,blur:.7,sharp:60}}];
+const KEY='smooth-settings-v2';
+let st={...DEF},mode='color',outsz='big',fmt='png',q=92,pick=[0,0,0],src=null,srcData=null,srcName='image',resCanvas=null,timer=0,picking=false;
+let saved;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(saved){Object.assign(st,saved.st||{});mode=saved.mode||mode;outsz=saved.outsz||outsz;fmt=saved.fmt||fmt;q=saved.q||q;if(Array.isArray(saved.pick))pick=saved.pick}
+function remember(){try{localStorage.setItem(KEY,JSON.stringify({st,mode,outsz,fmt,q,pick}))}catch(e){}}
+
+for(const g of ['sliders','tsliders'])$(g).innerHTML=Object.entries(S).filter(([,o])=>o.g===g).map(([k,o])=>`<div class="row"><label for="s-${k}">${o.l}</label><input type="range" id="s-${k}" min="${o.min}" max="${o.max}" step="${o.step}"><output id="o-${k}"></output></div>`).join('');
+$('presets').innerHTML=P.map((p,i)=>`<button data-p="${i}">${p.n}</button>`).join('');
+const hex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
+function syncUI(){for(const k in S){$('s-'+k).value=st[k];$('o-'+k).textContent=st[k]+S[k].u}
+  const on=(sel,a,v)=>document.querySelectorAll(sel+' button').forEach(b=>b.classList.toggle('on',b.dataset[a]===v));
+  on('#mode','m',mode);on('#outsz','o',outsz);on('#fmt','f',fmt);
+  $('inkrow').hidden=mode!=='alpha';$('qrow').hidden=fmt!=='webp';$('q').value=q;$('qo').textContent=q;
+  $('dl').textContent=(fmt==='webp'?'WebP':'PNG')+'で保存';$('sw').style.background=hex(pick)}
+for(const k in S)$('s-'+k).addEventListener('input',e=>{st[k]=+e.target.value;syncUI();schedule()});
+const seg=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){fn(b);syncUI()}});
+seg('presets',b=>{Object.assign(st,P[b.dataset.p].v);schedule()});
+seg('mode',b=>{mode=b.dataset.m;schedule()});
+seg('outsz',b=>{outsz=b.dataset.o;remember()});
+seg('fmt',b=>{fmt=b.dataset.f;remember()});
+$('q').addEventListener('input',e=>{q=+e.target.value;syncUI();remember()});
+$('ink').addEventListener('input',schedule);
+$('reset').addEventListener('click',()=>{st={...DEF};mode='color';outsz='big';fmt='png';q=92;pick=[0,0,0];syncUI();schedule()});
+
+function schedule(){remember();clearTimeout(timer);$('status').textContent='処理中…';timer=setTimeout(run,180)}
+
+function boxBlur(a,w,h,r){if(r<1)return;const t=new Float32Array(a.length),d=2*r+1;
+  for(let y=0;y<h;y++){const o=y*w;let s=0;for(let i=-r;i<=r;i++)s+=a[o+Math.min(w-1,Math.max(0,i))];
+    for(let x=0;x<w;x++){t[o+x]=s/d;s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+  for(let x=0;x<w;x++){let s=0;for(let i=-r;i<=r;i++)s+=t[Math.min(h-1,Math.max(0,i))*w+x];
+    for(let y=0;y<h;y++){a[y*w+x]=s/d;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}}
+function gauss(a,w,h,sig){if(sig<.3)return;const r=Math.max(1,Math.round(Math.sqrt(4*sig*sig+1)/2));for(let i=0;i<3;i++)boxBlur(a,w,h,r)}
+const sstep=(a,b,v)=>{let u=(v-a)/(b-a);u=u<0?0:u>1?1:u;return u*u*(3-2*u)};
+
+function run(){
+  if(!src)return;
+  let s=st.scale;const W0=src.width,H0=src.height;
+  while(s>1&&W0*H0*s*s>20e6)s--;
+  const W=W0*s,H=H0*s,n=W*H;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,W,H);
+  const img=x.getImageData(0,0,W,H),d=img.data;
+  const R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n),L=new Float32Array(n);
+  for(let i=0,j=0;i<n;i++,j+=4){R[i]=d[j];G[i]=d[j+1];B[i]=d[j+2];L[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2]}
+  // 1) smooth + re-sharpen edges
+  const sig=st.blur*s,Lb=Float32Array.from(L);gauss(Lb,W,H,sig);
+  if(mode==='color'){gauss(R,W,H,sig);gauss(G,W,H,sig);gauss(B,W,H,sig)}
+  const sh=st.sharp/100,soft=Math.max(1.5,128*(1-sh)**1.6),lo=128-soft,hi=128+soft;
+  const ink=$('ink').value,ir=parseInt(ink.slice(1,3),16),ig=parseInt(ink.slice(3,5),16),ib=parseInt(ink.slice(5,7),16);
+  for(let i=0,j=0;i<n;i++,j+=4){const kl=Lb[i]/255,k=kl+(sstep(lo,hi,Lb[i])-kl)*sh;
+    if(mode==='mono'){d[j]=d[j+1]=d[j+2]=k*255;d[j+3]=255}
+    else if(mode==='alpha'){d[j]=ir;d[j+1]=ig;d[j+2]=ib;d[j+3]=(1-k)*255}
+    else{const dl=k*255-Lb[i];d[j]=R[i]+dl;d[j+1]=G[i]+dl;d[j+2]=B[i]+dl;d[j+3]=255}}
+  // 2) structure: boost/soften mid-size detail via luminance unsharp mask
+  if(st.struct){const amt=st.struct/100*(st.struct>0?1.5:1),Y=new Float32Array(n);
+    for(let i=0,j=0;i<n;i++,j+=4)Y[i]=mode==='alpha'?255-d[j+3]:.299*d[j]+.587*d[j+1]+.114*d[j+2];
+    const Yb=Float32Array.from(Y);gauss(Yb,W,H,Math.max(2,3*s));
+    for(let i=0,j=0;i<n;i++,j+=4){const dl=(Y[i]-Yb[i])*amt;
+      if(mode==='alpha')d[j+3]=d[j+3]-dl;else{d[j]+=dl;d[j+1]+=dl;d[j+2]+=dl}}}
+  // 3) thicken lines of the picked colour
+  if(st.thick>0){const M=new Float32Array(n),tl=st.tol*2.2;
+    for(let i=0,j=0;i<n;i++,j+=4){if(mode==='alpha'){M[i]=d[j+3]/255;continue}
+      const dr=d[j]-pick[0],dg=d[j+1]-pick[1],db=d[j+2]-pick[2];M[i]=1-sstep(tl*.5,tl,Math.sqrt(dr*dr+dg*dg+db*db))}
+    const Mb=Float32Array.from(M);gauss(Mb,W,H,st.thick*s*.75);
+    const cr=mode==='alpha'?ir:mode==='mono'?0:pick[0],cg=mode==='alpha'?ig:mode==='mono'?0:pick[1],cb=mode==='alpha'?ib:mode==='mono'?0:pick[2];
+    for(let i=0,j=0;i<n;i++,j+=4){const g=Math.max(M[i],sstep(.04,.3,Mb[i]));if(!g)continue;
+      if(mode==='alpha')d[j+3]=Math.max(d[j+3],g*255);
+      else{d[j]+=(cr-d[j])*g;d[j+1]+=(cg-d[j+1])*g;d[j+2]+=(cb-d[j+2])*g}}}
+  x.putImageData(img,0,0);resCanvas=c;
+  const r=$('res');r.width=W;r.height=H;r.getContext('2d').drawImage(c,0,0);
+  const o=$('orig');o.width=W0;o.height=H0;o.getContext('2d').drawImage(src,0,0);
+  $('size').textContent=`${W0}×${H0} → ${W}×${H}`;
+  $('status').textContent=s<st.scale?`画像が大きいため拡大率を${s}×に抑えました。`:'スライダーを動かすと補正前と補正後を見比べられます。';
+  $('fallback').innerHTML='';layout();
+}
+
+function layout(){if(!resCanvas)return;const v=$('view'),p=$('pair'),W=resCanvas.width,H=resCanvas.height,z=$('zoom').value;
+  let w,h;if(z==='fit'){const k=Math.min((v.clientWidth-24)/W,(v.clientHeight-24)/H,2);w=W*k;h=H*k}else{w=W*+z;h=H*+z}
+  p.style.width=w+'px';p.style.height=h+'px';p.style.marginTop=Math.max(0,(v.clientHeight-h)/2)+'px';split()}
+function split(){const v=+$('split').value;$('orig').style.clipPath=`inset(0 ${100-v}% 0 0)`;$('div').style.left=v+'%'}
+$('split').addEventListener('input',split);$('zoom').addEventListener('change',layout);
+new ResizeObserver(layout).observe($('view'));
+
+// eyedropper: sample the original image under the click
+function setPicking(v){picking=v;$('view').classList.toggle('picking',v);$('eye').classList.toggle('on',v);
+  $('eyehint').textContent=v?'プレビューの線をクリックしてください。':'選んだ色に近い線だけを太くします。色の幅を広げると、ふちの薄い部分も含めます。'}
+$('eye').addEventListener('click',()=>setPicking(!picking));
+$('pair').addEventListener('click',e=>{if(!picking||!srcData)return;const rc=$('pair').getBoundingClientRect();
+  const px=Math.floor((e.clientX-rc.left)/rc.width*srcData.width),py=Math.floor((e.clientY-rc.top)/rc.height*srcData.height);
+  // take the darkest pixel nearby so a click near the line still hits it
+  let best=null,bl=1e9;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=Math.min(srcData.width-1,Math.max(0,px+dx)),Y=Math.min(srcData.height-1,Math.max(0,py+dy)),j=(Y*srcData.width+X)*4,dd=srcData.data;
+    const l=dd[j]+dd[j+1]+dd[j+2];if(l<bl){bl=l;best=[dd[j],dd[j+1],dd[j+2]]}}
+  pick=best;if(!st.thick)st.thick=1.5;setPicking(false);syncUI();schedule()});
+
+function setSrc(im,name){src=im;srcName=name;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0);srcData=g.getImageData(0,0,c.width,c.height);schedule()}
+function load(file){if(!file||!file.type.startsWith('image/'))return;
+  const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{setSrc(im,file.name.replace(/\.[^.]+$/,'')||'image');$('status').textContent='読み込みました。'};im.src=u}
+$('open').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>load(e.target.files[0]));
+const view=$('view');
+['dragenter','dragover'].forEach(t=>view.addEventListener(t,e=>{e.preventDefault();view.classList.add('drag')}));
+['dragleave','drop'].forEach(t=>view.addEventListener(t,e=>{e.preventDefault();view.classList.remove('drag')}));
+view.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+window.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it)load(it.getAsFile())});
+
+function outCanvas(){if(outsz==='big')return resCanvas;let c=resCanvas;const W=src.width,H=src.height;
+  while(c.width/2>=W){const h=document.createElement('canvas');h.width=c.width/2|0;h.height=c.height/2|0;const g=h.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,h.width,h.height);c=h}
+  const o=document.createElement('canvas');o.width=W;o.height=H;const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,W,H);return o}
+let dlp=null;
+try{dlp=window.claude?.use?.('downloads')}catch(e){}
+$('dl').addEventListener('click',async()=>{if(!resCanvas)return;const c=outCanvas();
+  const type=fmt==='webp'?'image/webp':'image/png';
+  let blob=await new Promise(r=>c.toBlob(r,type,q/100));
+  if(fmt==='webp'&&blob&&blob.type!=='image/webp'){$('status').textContent='このブラウザはWebPで書き出せないため、PNGで保存します。'}
+  const ext=blob.type==='image/webp'?'webp':'png',name=srcName+'-smooth.'+ext;
+  if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();$('status').textContent='保存しました：'+name;return}
+  const dl=dlp?await dlp.catch(()=>null):null;
+  if(dl){try{await dl.save({filename:name,data:blob});$('status').textContent='保存しました：'+name;return}catch(e){if(e&&e.code==='declined'){$('status').textContent='保存をキャンセルしました。';return}}}
+  const u=URL.createObjectURL(blob);$('fallback').innerHTML='';const p=document.createElement('p');p.className='hint';p.textContent='この画像を右クリック（スマホは長押し）して保存してください。';const im=new Image();im.src=u;im.alt='補正後の画像';$('fallback').append(p,im)});
+
+function sample(){const w=200,h=140,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,w,h);g.strokeStyle='#1b1b1b';g.lineWidth=3;g.lineCap='round';
+  g.beginPath();g.arc(62,70,40,0,Math.PI*2);g.stroke();
+  g.beginPath();g.moveTo(112,110);g.bezierCurveTo(130,20,170,20,188,110);g.stroke();
+  g.beginPath();g.moveTo(20,128);g.lineTo(190,122);g.stroke();
+  g.fillStyle='#d9372b';g.beginPath();g.arc(62,70,14,0,Math.PI*2);g.fill();
+  const id=g.getImageData(0,0,w,h),d=id.data;
+  for(let j=0;j<d.length;j+=4){const l=(d[j]+d[j+1]+d[j+2])/3;if(l<200&&d[j]>150&&d[j+1]<120){d[j]=217;d[j+1]=55;d[j+2]=43}else{const v=l<170?27:255;d[j]=d[j+1]=d[j+2]=v}}
+  g.putImageData(id,0,0);const b=document.createElement('canvas');b.width=w*2;b.height=h*2;const bg=b.getContext('2d');bg.imageSmoothingEnabled=false;bg.drawImage(c,0,0,w*2,h*2);
+  setSrc(b,'sample')}
+syncUI();sample();
+}
+</script>
+</body>
+</html>
