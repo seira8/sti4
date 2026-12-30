@@ -111,7 +111,7 @@ input[type=range]{accent-color:var(--red);width:100%;height:32px}
   <div class="box">
     <h2>調整</h2>
     <div id="sliders"></div>
-    <p class="hint">線のガビガビは「線なめらか」で取ります。線の流れに沿って段差をならすので、ぼかしは少しで足ります。−と＋で1目盛りずつ動かせます。すべて0（拡大率は1×）なら元の画像のままです。</p>
+    <p class="hint">線のガビガビは「線なめらか」で取ります。線の流れに沿って段差をならすので、ぼかしは少しで足ります。−と＋で1目盛りずつ動かせます。描き込みの多い絵は「イラスト」から始めるのがおすすめです。すべて0（拡大率は1×）なら元の画像のままです。</p>
   </div>
   <div class="box">
     <h2>主線を太く</h2>
@@ -120,7 +120,7 @@ input[type=range]{accent-color:var(--red);width:100%;height:32px}
       <span class="sw" id="sw" title="選んだ線の色"></span>
     </div>
     <div id="tsliders"></div>
-    <p class="hint" id="eyehint">ボタンを押してからプレビューの線をクリックすると、その色の線だけを太くします。最初は黒が選ばれています。</p>
+    <p class="hint" id="eyehint">ボタンを押してからプレビューの線をクリックすると、その色の細い線だけを太くします。面や影は塗りません。太い線に効かないときは「線とみなす幅」を上げてください。</p>
   </div>
   <div class="box">
     <h2>色の扱い</h2>
@@ -166,7 +166,7 @@ let lk=null;try{lk=localStorage.getItem('dejag-look')}catch(e){}
 look(lk);
 $('look').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;look(b.dataset.l);try{localStorage.setItem('dejag-look',b.dataset.l)}catch(x){}});
 // phones run out of memory (and iPhone canvases go blank) on very large images
-const PHONE=matchMedia('(pointer:coarse)').matches,MAXPX=PHONE?6e6:20e6;
+const PHONE=matchMedia('(pointer:coarse)').matches,MAXPX=PHONE?6.6e6:20e6;
 const S={
   scale:{l:'拡大率',min:1,max:4,step:1,v:1,u:'×',g:'sliders'},
   smooth:{l:'線なめらか',min:0,max:100,step:1,v:0,u:'',g:'sliders'},
@@ -174,10 +174,11 @@ const S={
   sharp:{l:'くっきり度',min:0,max:100,step:1,v:0,u:'',g:'sliders'},
   struct:{l:'ストラクチャ',min:-100,max:100,step:1,v:0,u:'',g:'sliders'},
   thick:{l:'太さ',min:0,max:8,step:.5,v:0,u:'px',g:'tsliders'},
+  lw:{l:'線とみなす幅',min:2,max:24,step:1,v:8,u:'px',g:'tsliders'},
   tol:{l:'色の幅',min:5,max:100,step:1,v:35,u:'',g:'tsliders'}
 };
 const DEF=Object.fromEntries(Object.entries(S).map(([k,o])=>[k,o.v]));
-const P=[{n:'標準',v:{scale:2,smooth:60,blur:.3,sharp:60}},{n:'強めに補正',v:{scale:3,smooth:100,blur:.5,sharp:75}},{n:'やわらかく',v:{scale:2,smooth:60,blur:.7,sharp:20}},{n:'控えめ',v:{scale:2,smooth:30,blur:.2,sharp:50}}];
+const P=[{n:'標準',v:{scale:2,smooth:70,blur:.3,sharp:60}},{n:'イラスト',v:{scale:2,smooth:10,blur:0,sharp:30}},{n:'強めに補正',v:{scale:3,smooth:100,blur:.5,sharp:75}},{n:'やわらかく',v:{scale:2,smooth:70,blur:.7,sharp:20}},{n:'控えめ',v:{scale:2,smooth:45,blur:.2,sharp:50}}];
 const KEY='smooth-settings-v3';
 let st={...DEF,...P[0].v},mode='color',outsz='big',fmt='png',q=92,pick=[0,0,0],src=null,srcData=null,srcName='image',resCanvas=null,timer=0,picking=false,shrunk=false,sheetUrl='';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
@@ -213,11 +214,13 @@ function boxBlur(a,w,h,r,al){const t=new Float32Array(a.length),d=2*r+1+2*al;
   pass(a,t,h,w,w,1);pass(t,a,w,h,1,w)}
 function gauss(a,w,h,sig){if(sig<.01)return;const v=sig*sig/3;let r=0;while((r+1)*(r+2)/3<=v)r++;
   const al=(v*(2*r+1)-r*(r+1)*(2*r+1)/3)/(2*((r+1)**2-v));for(let i=0;i<3;i++)boxBlur(a,w,h,r,al)}
-// sliding min / max in a (2r+1) square
-function extent(a,w,h,r){const run=f=>{const t=new Float32Array(a.length),u=new Float32Array(a.length);
-    for(let y=0;y<h;y++)for(let x=0,o=y*w;x<w;x++){let m=a[o+x];for(let i=Math.max(0,x-r),e=Math.min(w-1,x+r);i<=e;i++){const v=a[o+i];if(f?v>m:v<m)m=v}t[o+x]=m}
-    for(let y=0;y<h;y++){const e=Math.min(h-1,y+r),b=Math.max(0,y-r);for(let x=0;x<w;x++){let m=t[y*w+x];for(let i=b;i<=e;i++){const v=t[i*w+x];if(f?v>m:v<m)m=v}u[y*w+x]=m}}return u};
-  return[run(0),run(1)]}
+// sliding max (f=1) or min (f=0) in a (2r+1) square; cost does not grow with r
+function slide(a,w,h,r,f){const k=2*r+1,pad=f?-Infinity:Infinity,mm=f?Math.max:Math.min,M=Math.max(w,h)+2*r+k,p=new Float32Array(M),g=new Float32Array(M),e=new Float32Array(M),u=new Float32Array(a.length);
+  const pass=(src,cnt,len,sl,sp)=>{const N=Math.ceil((len+2*r)/k)*k;for(let l=0;l<cnt;l++){const o=l*sl;p.fill(pad,0,N);for(let i=0;i<len;i++)p[i+r]=src[o+i*sp];
+    for(let i=0;i<N;i++)g[i]=i%k?mm(g[i-1],p[i]):p[i];for(let i=N-1;i>=0;i--)e[i]=(i+1)%k?mm(e[i+1],p[i]):p[i];
+    for(let i=0;i<len;i++)u[o+i*sp]=mm(e[i],g[i+k-1])}};
+  pass(a,h,w,w,1);pass(u,w,h,1,w);return u}
+const extent=(a,w,h,r)=>[slide(a,w,h,r,0),slide(a,w,h,r,1)];
 // Smooth jaggies: average each edge pixel along the direction the line runs (structure tensor),
 // never across it, so stair-steps melt while lines and colour borders stay put.
 function flow(ch,w,h,p){const n=w*h;
@@ -229,10 +232,11 @@ function flow(ch,w,h,p){const n=w*h;
     const ts=1.5+3.5*p;gauss(E,w,h,ts);gauss(F,w,h,ts);gauss(G,w,h,ts);
     const tx=new Float32Array(n),ty=new Float32Array(n),len=new Float32Array(n);
     for(let i=0;i<n;i++){const e=E[i],g=G[i],f=F[i],tr=e+g;if(tr<600)continue;const D=Math.sqrt((e-g)*(e-g)+4*f*f),th=.5*Math.atan2(2*f,e-g);
-      tx[i]=-Math.sin(th);ty[i]=Math.cos(th);len[i]=(1+21*p)*sstep(.15,.65,D/tr)*sstep(600,4000,tr)}
+      tx[i]=-Math.sin(th);ty[i]=Math.cos(th);len[i]=22*p**1.4*sstep(.15,.65,D/tr)*sstep(600,4000,tr)}
     const [A,B,C]=ch,Lm=new Float32Array(n);for(let i=0;i<n;i++)Lm[i]=.3*A[i]+.59*B[i]+.11*C[i];
     const a2=A.slice(),b2=B.slice(),c2=C.slice();
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,sg=len[i];if(sg<.4)continue;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,ln=len[i];if(ln<.01)continue;
+      const mix=Math.min(1,ln),sg=Math.max(1,ln); // below 1px, fade the effect in instead of jumping
       // the two colours that meet here; samples of any third colour are ignored so nothing bleeds in
       let lo=i,hi=i;for(let Y=Math.max(0,y-3),ye=Math.min(h-1,y+3);Y<=ye;Y++)for(let X=Math.max(0,x-3),xe=Math.min(w-1,x+3);X<=xe;X++){const o=Y*w+X;if(Lm[o]<Lm[lo])lo=o;if(Lm[o]>Lm[hi])hi=o}
       const la=A[lo],lb=B[lo],lc=C[lo],da=A[hi]-la,db=B[hi]-lb,dc=C[hi]-lc,dd=da*da+db*db+dc*dc+1e-3;
@@ -245,7 +249,7 @@ function flow(ch,w,h,p){const n=w*h;
           let u=((va-la)*da+(vb-lb)*db+(vc-lc)*dc)/dd;u=u<0?0:u>1?1:u;const ea=va-la-u*da,eb=vb-lb-u*db,ec=vc-lc-u*dc,W=tn*Math.exp(k*q*q-(ea*ea+eb*eb+ec*ec)/800);
           sa+=W*va;sb+=W*vb;sc+=W*vc;sw+=W;
           const z=(fy>.5?oy:0)+(fx>.5?ox:0)+o;let nx=tx[z],ny=ty[z],dt=nx*vx+ny*vy;if(!nx&&!ny)break;if(dt<0){nx=-nx;ny=-ny;dt=-dt}tn=(nx*tx[i]+ny*ty[i])*dir;if(dt<.6||tn<.6)break;tn=sstep(.6,.95,tn);vx=nx;vy=ny}}
-      a2[i]=sa/sw;b2[i]=sb/sw;c2[i]=sc/sw}
+      a2[i]=A[i]+(sa/sw-A[i])*mix;b2[i]=B[i]+(sb/sw-B[i])*mix;c2[i]=C[i]+(sc/sw-C[i])*mix}
     A.set(a2);B.set(b2);C.set(c2)}}
 let flowKey='',flowSrc=null,flowCv=null;
 function smoothed(){if(!st.smooth)return src;if(flowSrc===src&&flowKey===st.smooth)return flowCv;
@@ -285,14 +289,19 @@ function run(){
     for(let i=0,j=0;i<n;i++,j+=4){const dl=(Y[i]-Yb[i])*amt;
       if(mode==='alpha')d[j+3]=d[j+3]-dl;else{d[j]+=dl;d[j+1]+=dl;d[j+2]+=dl}}}
   // 3) thicken lines of the picked colour
-  if(st.thick>0){const M=new Float32Array(n),tl=st.tol*2.2;
-    for(let i=0,j=0;i<n;i++,j+=4){if(mode==='alpha'){M[i]=d[j+3]/255;continue}
-      const dr=d[j]-pick[0],dg=d[j+1]-pick[1],db=d[j+2]-pick[2];M[i]=1-sstep(tl*.5,tl,Math.sqrt(dr*dr+dg*dg+db*db))}
-    const Mb=Float32Array.from(M);gauss(Mb,W,H,st.thick*s*.75);
-    const cr=mode==='alpha'?ir:mode==='mono'?0:pick[0],cg=mode==='alpha'?ig:mode==='mono'?0:pick[1],cb=mode==='alpha'?ib:mode==='mono'?0:pick[2];
-    for(let i=0,j=0;i<n;i++,j+=4){const g=Math.max(M[i],sstep(.04,.3,Mb[i]));if(!g)continue;
-      if(mode==='alpha')d[j+3]=Math.max(d[j+3],g*255);
-      else{d[j]+=(cr-d[j])*g;d[j+1]+=(cg-d[j+1])*g;d[j+2]+=(cb-d[j+2])*g}}}
+  if(st.thick>0){const M=new Float32Array(n),D=new Float32Array(n),tl=st.tol*2.2;
+    for(let i=0,j=0;i<n;i++,j+=4){if(mode==='alpha'){D[i]=255-d[j+3];continue}
+      const dr=d[j]-pick[0],dg=d[j+1]-pick[1],db=d[j+2]-pick[2];D[i]=Math.sqrt(dr*dr+dg*dg+db*db)}
+    // a line is narrow: the picked colour must give way to another colour on both sides within lw px,
+    // so broad areas and soft shading in the same colour are left alone
+    const rl=Math.max(1,Math.round(st.lw*s/2)),Cl=slide(slide(D,W,H,rl,1),W,H,rl,0);
+    for(let i=0;i<n;i++)M[i]=(mode==='alpha'?1-D[i]/255:1-sstep(tl*.5,tl,D[i]))*sstep(25,70,Cl[i]-D[i]);
+    // grow outward only, in the line's own nearby colour: what is already line keeps its shading
+    const gs=st.thick*s*.75,Mb=Float32Array.from(M);gauss(Mb,W,H,gs);
+    const gr=i=>Math.max(0,sstep(.04,.3,Mb[i])-M[i]);
+    if(mode==='alpha'){for(let i=0,j=0;i<n;i++,j+=4){const g=gr(i);if(g)d[j+3]=Math.max(d[j+3],g*255)}}
+    else for(let k=0;k<3;k++){for(let i=0;i<n;i++)D[i]=M[i]*d[i*4+k];gauss(D,W,H,gs);
+      for(let i=0;i<n;i++){const g=gr(i);if(g)d[i*4+k]+=(D[i]/Mb[i]-d[i*4+k])*g}}}
   x.putImageData(img,0,0);resCanvas=c;
   const r=$('res');r.width=W;r.height=H;r.getContext('2d').drawImage(c,0,0);
   const o=$('orig');o.width=W0;o.height=H0;o.getContext('2d').drawImage(src,0,0);
@@ -310,7 +319,7 @@ new ResizeObserver(layout).observe($('view'));
 
 // eyedropper: sample the original image under the click
 function setPicking(v){picking=v;$('view').classList.toggle('picking',v);$('eye').classList.toggle('on',v);
-  $('eyehint').textContent=v?'プレビューの線をクリックしてください。':'選んだ色に近い線だけを太くします。色の幅を広げると、ふちの薄い部分も含めます。'}
+  $('eyehint').textContent=v?'プレビューの線をクリックしてください。':'選んだ色に近い細い線だけを太くします。太い線に効かないときは「線とみなす幅」を上げてください。'}
 $('eye').addEventListener('click',()=>setPicking(!picking));
 $('pair').addEventListener('click',e=>{if(!picking||!srcData)return;const rc=$('pair').getBoundingClientRect();
   const px=Math.floor((e.clientX-rc.left)/rc.width*srcData.width),py=Math.floor((e.clientY-rc.top)/rc.height*srcData.height);
