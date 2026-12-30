@@ -92,6 +92,7 @@ select{min-height:40px;border-radius:4px;border:1px solid var(--line);background
 .row output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute)}
 input[type=range]{accent-color:var(--red);width:100%;height:32px}
 .hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.how{margin:0;padding-left:1.4em;font-size:14px;line-height:1.6}.how li+li{margin-top:4px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .save{display:flex;flex-direction:column;gap:8px}
 .pick{display:flex;gap:10px;align-items:center;margin-bottom:4px}
@@ -105,13 +106,22 @@ input[type=range]{accent-color:var(--red);width:100%;height:32px}
 </style>
 <aside>
   <div class="box">
+    <h2>使い方</h2>
+    <ol class="how">
+      <li>最初はぜんぶゼロ。元の画像のままです。</li>
+      <li><b>線なめらか</b>をほんの少し上げて、見比べながらちょびっとずつ作ってね。</li>
+      <li><b>くっきり度</b>は上げすぎるとガビガビしやすいので、少量から。</li>
+      <li>やり直すときは、保存した絵ではなく元の絵を開いてね。重ねがけすると荒れます。</li>
+    </ol>
+  </div>
+  <div class="box">
     <h2>おすすめ設定</h2>
     <div class="presets" id="presets"></div>
   </div>
   <div class="box">
     <h2>調整</h2>
     <div id="sliders"></div>
-    <p class="hint">線のガビガビは「線なめらか」で取ります。線の流れに沿って段差をならすので、ぼかしは少しで足ります。−と＋で1目盛りずつ動かせます。描き込みの多い絵は「イラスト」から始めるのがおすすめです。すべて0（拡大率は1×）なら元の画像のままです。</p>
+    <p class="hint">−と＋で1目盛りずつ動かせます。ぼかしは0〜0.3くらいで足ります。ストラクチャは細部の質感を強め、マイナスにするとやわらげます。</p>
   </div>
   <div class="box">
     <h2>主線を太く</h2>
@@ -180,10 +190,11 @@ const S={
 const DEF=Object.fromEntries(Object.entries(S).map(([k,o])=>[k,o.v]));
 const P=[{n:'標準',v:{scale:2,smooth:70,blur:.3,sharp:60}},{n:'イラスト',v:{scale:2,smooth:10,blur:0,sharp:30}},{n:'強めに補正',v:{scale:3,smooth:100,blur:.5,sharp:75}},{n:'やわらかく',v:{scale:2,smooth:70,blur:.7,sharp:20}},{n:'控えめ',v:{scale:2,smooth:45,blur:.2,sharp:50}}];
 const KEY='smooth-settings-v3';
-let st={...DEF,...P[0].v},mode='color',outsz='big',fmt='png',q=92,pick=[0,0,0],src=null,srcData=null,srcName='image',resCanvas=null,timer=0,picking=false,shrunk=false,sheetUrl='';
+let st={...DEF},mode='color',outsz='big',fmt='png',q=92,pick=[0,0,0],src=null,srcData=null,srcName='image',resCanvas=null,timer=0,picking=false,shrunk=false,sheetUrl='';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
-if(saved){Object.assign(st,saved.st||{});mode=saved.mode||mode;outsz=saved.outsz||outsz;fmt=saved.fmt||fmt;q=saved.q||q;if(Array.isArray(saved.pick))pick=saved.pick}
-function remember(){try{localStorage.setItem(KEY,JSON.stringify({st,mode,outsz,fmt,q,pick}))}catch(e){}}
+// sliders always start at zero; only colour mode and save options are remembered
+if(saved){mode=saved.mode||mode;outsz=saved.outsz||outsz;fmt=saved.fmt||fmt;q=saved.q||q;if(Array.isArray(saved.pick))pick=saved.pick}
+function remember(){try{localStorage.setItem(KEY,JSON.stringify({mode,outsz,fmt,q,pick}))}catch(e){}}
 
 for(const g of ['sliders','tsliders'])$(g).innerHTML=Object.entries(S).filter(([,o])=>o.g===g).map(([k,o])=>`<div class="ctl"><label for="s-${k}">${o.l}</label><output id="o-${k}"></output><button data-k="${k}" data-d="-1" aria-label="${o.l}を少し下げる">−</button><input type="range" id="s-${k}" min="${o.min}" max="${o.max}" step="${o.step}"><button data-k="${k}" data-d="1" aria-label="${o.l}を少し上げる">＋</button></div>`).join('');
 $('presets').innerHTML=P.map((p,i)=>`<button data-p="${i}">${p.n}</button>`).join('');
@@ -306,7 +317,7 @@ function run(){
   const r=$('res');r.width=W;r.height=H;r.getContext('2d').drawImage(c,0,0);
   const o=$('orig');o.width=W0;o.height=H0;o.getContext('2d').drawImage(src,0,0);
   $('size').textContent=`${W0}×${H0} → ${W}×${H}`;
-  $('status').textContent=shrunk?'スマホで処理できる大きさに縮めて読み込みました。':s<st.scale?`画像が大きいため拡大率を${s}×に抑えました。`:'スライダーを動かすと補正前と補正後を見比べられます。';
+  $('status').textContent=shrunk?'スマホで処理できる大きさに縮めて読み込みました。':s<st.scale?`画像が大きいため拡大率を${s}×に抑えました。`:'つまみで調整して、上のスライダーで補正前と補正後を見比べられます。';
   layout();
 }
 
